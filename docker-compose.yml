@@ -1,0 +1,35 @@
+# Весь сервис одной командой: docker-compose up --build → http://localhost:8080
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: clinic
+      POSTGRES_PASSWORD: clinic
+      POSTGRES_DB: clinic_kp
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U clinic -d clinic_kp"]
+      interval: 5s
+      retries: 10
+
+  backend:
+    build: ./server
+    environment:
+      DATABASE_URL: postgres://clinic:clinic@db:5432/clinic_kp
+      JWT_SECRET: docker_local_secret_change_me
+    ports:
+      - "3000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build: ./client
+    ports:
+      - "8080:80"
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:
