@@ -1,86 +1,66 @@
-# Сервис записи на приём к врачу: интеграция и оптимизация (КР2)
+# Сервис записи на приём к врачу с электронной картой пациента
 
-Контрольная работа №2. React-клиент (Vite) в папке client связан с REST API
-на Node.js, Express и PostgreSQL из прошлых работ. Клиент выложен на Vercel,
-сервер на Render, база в Neon.
+Веб-приложение поликлиники: пациент выбирает врача и свободное время и получает талон, врач ведёт расписание
+и заполняет электронную медицинскую карту, администратор управляет врачами и записями.
+
+Стек: React 19 (Vite, React Router, axios) – Node.js 24, Express 5 – PostgreSQL (Sequelize), вход по JWT.
 
 ## Ссылки
 
-Приложение: https://itivp-clinic.vercel.app
+- Сайт: https://blacklexa2255.github.io/clinic-appointments/
+- Сервер (API): https://itivp-clinic.onrender.com, проверка работы – https://itivp-clinic.onrender.com/health
+- Описание API: [docs/API.md](docs/API.md)
 
-Бекенд: https://itivp-clinic.onrender.com (проверка https://itivp-clinic.onrender.com/health)
+Сервер работает на бесплатном тарифе Render: если к нему долго не обращались, первый запрос может идти
+до минуты.
 
-Код: ветка kr22 https://github.com/BlackLexa2255/itivp-clinic/tree/kr22
+## Что умеет каждая роль
 
-## Как связаны клиент и сервер
+| Роль | Возможности |
+|---|---|
+| Гость | список врачей с поиском по ФИО и фильтром по специальности, карточка врача со свободным временем, регистрация |
+| Пациент | запись на приём к врачу на свободное время (талон с номером), свои записи и их отмена, своя медкарта |
+| Врач | расписание приёмов по дням, приём пациента – запись в медкарту (жалобы, диагноз, назначения), карта своего пациента |
+| Администратор | добавление, изменение и удаление врачей; все записи на приём с фильтрами, изменение и удаление; все записи медкарты |
 
-Все запросы идут через client/src/api.js: это axios с базовым адресом из переменной
-VITE_API_URL. После входа токен лежит в localStorage, перехватчик axios добавляет
-его в заголовок Authorization. Сервер принимает запросы из браузера только с адресов
-из переменной CORS_ORIGINS.
+## Тестовые пользователи
 
-Страницы:
+| Роль | Email | Пароль |
+|---|---|---|
+| Администратор | admin@clinic.by | Admin#2026 |
+| Врач | doctor@clinic.by | Doctor#2026 |
+| Пациент | patient@clinic.by | Patient#2026 |
 
-- / – главная со статистикой записей;
-- /appointments – список, поиск по фамилии врача, фильтр по статусу, удаление (только admin);
-- /appointments/:id – одна запись;
-- /appointments/new и /appointments/:id/edit – форма создания и изменения (после входа);
-- /login – вход.
+У остальных врачей и пациентов из начальных данных пароли такие же, как у своей роли.
 
-На каждой странице есть сообщение о загрузке, текст ошибки, если сервер не ответил
-или вернул ошибку, и сообщение «Записей не найдено» для пустого списка.
+## Запуск через Docker
 
-## Оптимизации
-
-1. Debounce поиска (client/src/useDebounce.js) – запрос уходит через 500 мс после
-   последнего нажатия клавиши, а не на каждую букву.
-2. Code splitting по маршрутам – React.lazy и Suspense в client/src/App.jsx, каждая
-   страница собирается в отдельный файл и грузится только при переходе на неё.
-3. Оптимистичное удаление – строка пропадает из списка сразу, если сервер ответил
-   ошибкой, список возвращается.
-4. Черновик новой записи в localStorage – форма восстанавливается после перезагрузки
-   без запроса к серверу, начальное состояние читается ленивой инициализацией useState.
-
-## Деплой
-
-Фронтенд – Vercel, Root Directory client, production-ветка kr22. При push в kr22 Vercel
-сам собирает и публикует сайт. Переменная окружения в настройках проекта:
-
-VITE_API_URL=https://itivp-clinic.onrender.com
-
-client/vercel.json нужен, чтобы прямые ссылки на страницы (например /appointments/3)
-открывались, а не отдавали 404.
-
-Бекенд – Render, тариф Free, тот же сервис, что в ИПР2, переключён на ветку kr22.
-При push в kr22 workflow .github/workflows/deploy.yml запускает ESLint и тесты, потом
-деплой через Render API и сообщение в Telegram.
-
-Переменные окружения бекенда на Render:
-
-DATABASE_URL — строка подключения к PostgreSQL (Neon)
-JWT_SECRET — секрет для подписи токенов
-NODE_ENV — production
-CORS_ORIGINS — адреса, с которых можно обращаться: сайт на Vercel и сайт ИПР2 на GitHub Pages
-SENTRY_DSN — проект в Sentry для ошибок и логов
-HEALTHCHECKS_PING_URL — проверка в Healthchecks.io
-
-PORT и RENDER_EXTERNAL_URL Render задаёт сам. Бесплатный Render засыпает после 15 минут
-без запросов, но этот сервер раз в минуту сам запрашивает свой /health (осталось из ИПР2),
-поэтому не засыпает.
-
-## Запуск локально
-
-Нужны Node.js 22 или новее и PostgreSQL.
+Нужен Docker с docker-compose. Из корня репозитория:
 
 ```
-createdb clinic_ipr21
+docker-compose up --build
+```
+
+Поднимаются три контейнера: база PostgreSQL, сервер (при первом запуске заполняет пустую базу тестовыми данными)
+и сайт на Nginx. Сайт – http://localhost:8080, сервер – http://localhost:3000. Остановить – `docker-compose down`,
+удалить и данные базы – `docker-compose down -v`.
+
+## Запуск для разработки
+
+Нужны Node.js 22.22 или новее и PostgreSQL.
+
+Сервер:
+
+```
+createdb clinic_kp
+cd server
 cp .env.example .env
 npm install
 npm run seed
 npm run dev
 ```
 
-Фронтенд (без VITE_API_URL обращается к http://localhost:3000):
+Клиент (во втором терминале):
 
 ```
 cd client
@@ -88,15 +68,64 @@ npm install
 npm run dev
 ```
 
-Откроется http://localhost:5173. Проверки бекенда: `npm run lint` и `npm test`.
+Сайт откроется на http://localhost:5173, запросы `/api` Vite передаёт серверу на порт 3000.
 
-## Тестовые пользователи
+## Переменные окружения сервера
 
-admin@clinic.by / Admin#2026 — admin, может удалять
-moderator@clinic.by / Moder#2026 — moderator
-user@clinic.by / User#2026 — user, может менять только свои записи
+| Переменная | Назначение | Пример |
+|---|---|---|
+| `DATABASE_URL` | строка подключения к PostgreSQL | `postgres://localhost:5432/clinic_kp` |
+| `JWT_SECRET` | секрет для подписи токенов | длинная случайная строка |
+| `JWT_EXPIRES_IN` | срок действия токена | `8h` |
+| `PORT` | порт сервера | `3000` |
+| `NODE_ENV` | режим работы | `development`, `production` |
+| `TZ` | часовой пояс для дат приёма | `Europe/Minsk` |
+| `CORS_ORIGINS` | адреса сайтов, которым разрешены запросы, через запятую | `https://blacklexa2255.github.io` |
+| `MAX_FAILED_ATTEMPTS`, `LOCK_TIME_MINUTES` | блокировка входа после неудачных попыток | `5`, `15` |
+| `TEST_DATABASE_URL` | база для автотестов | `postgres://localhost:5432/clinic_kp_test` |
+| `HEALTHCHECKS_PING_URL` | адрес сигнала для мониторинга Healthchecks.io (необязательно) | – |
 
-## Эндпоинты
+Клиент при сборке читает `VITE_API_URL` (адрес API в облаке; без неё запросы идут на `/api` того же сайта)
+и `VITE_BASE` (папка сайта, для GitHub Pages – `/clinic-appointments/`).
 
-/auth/login, /auth/register, /auth/me, /api/appointments, /api/appointments/stats,
-/api/appointments/:id, /api/users, /health, /metrics. Подробнее в API.md.
+## Проверки
+
+```
+cd server
+createdb clinic_kp_test
+npm run lint
+npm test
+```
+
+34 автотеста Jest и supertest проверяют вход и роли, врачей, записи на приём и медкарту на отдельной базе.
+Postman-коллекция – `postman/clinic-appointments.postman_collection.json` (29 запросов), запуск – в
+[docs/API.md](docs/API.md#postman).
+
+## Деплой
+
+При каждом push в main GitHub Actions (`.github/workflows/ci.yml`) запускает ESLint и автотесты с базой
+PostgreSQL. Если они прошли, сервер деплоится на Render через Render API, а клиент собирается и публикуется
+на GitHub Pages. База данных – PostgreSQL в Neon.
+
+## Структура
+
+```
+server/           сервер Express
+  models/         модели Sequelize и связи таблиц
+  routes/         маршруты API
+  controllers/    обработка запросов
+  middleware/     проверка токена и ролей, проверка данных, ограничители, ошибки
+  validation/     схемы Joi
+  tests/          автотесты
+  seed.js         начальные данные
+client/           клиент React
+  src/pages/      страницы
+  src/components/ общие компоненты
+  src/context/    AuthContext – вошедший пользователь
+  src/hooks/      useDebounce, useFetch
+docs/             описание API и схемы
+postman/          коллекция Postman
+```
+
+Схемы: [вариантов использования](docs/diagrams/usecase.png), [базы данных](docs/diagrams/er.png),
+[архитектуры](docs/diagrams/architecture.png), [входа по JWT](docs/diagrams/jwt.png).
