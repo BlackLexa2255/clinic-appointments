@@ -1,14 +1,16 @@
 const rateLimit = require('express-rate-limit');
 
-// Глобальное ограничение частоты запросов: 100 запросов за 15 минут с одного адреса
-const globalLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit: 100,
-  standardHeaders: true,
-  legacyHeaders: false,
-  handler: (req, res) => {
-    res.status(429).json({ error: 'Слишком много запросов, попробуйте позже' });
-  }
-});
+// Ограничение числа запросов с одного IP-адреса за 15 минут; в автотестах отключено
+function limiter(limit) {
+  return rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit,
+    standardHeaders: true,
+    legacyHeaders: false,
+    skip: () => process.env.NODE_ENV === 'test',
+    message: { error: 'Слишком много запросов, попробуйте позже' }
+  });
+}
 
-module.exports = { globalLimiter };
+// Все запросы к API – 300; вход и регистрация – 20 (защита от перебора паролей)
+module.exports = { apiLimiter: limiter(300), authLimiter: limiter(20) };
