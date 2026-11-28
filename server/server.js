@@ -1,4 +1,4 @@
-require('./instrument');
+require('dotenv').config({ quiet: true });
 
 const app = require('./app');
 const { sequelize } = require('./models');

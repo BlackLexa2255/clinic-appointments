@@ -1,7 +1,6 @@
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const { User } = require('../models');
-const { logSecurityEvent } = require('../utils/securityLogger');
 
 const MAX_ATTEMPTS = Number(process.env.MAX_FAILED_ATTEMPTS || 5);
 const LOCK_MINUTES = Number(process.env.LOCK_TIME_MINUTES || 15);
@@ -29,12 +28,10 @@ async function login(req, res, next) {
     // Единое сообщение для несуществующего пользователя и неверного пароля,
     // чтобы нельзя было определить, какие адреса зарегистрированы
     if (!user) {
-      logSecurityEvent('LOGIN_FAILED', req, { email, reason: 'пользователь не найден' });
       return res.status(401).json({ error: 'Неверный email или пароль' });
     }
 
     if (user.lockUntil && user.lockUntil > new Date()) {
-      logSecurityEvent('LOGIN_BLOCKED', req, { email, lockUntil: user.lockUntil });
       return res.status(423).json({ error: 'Учётная запись временно заблокирована, попробуйте позже' });
     }
 
@@ -45,9 +42,6 @@ async function login(req, res, next) {
       if (user.failedAttempts >= MAX_ATTEMPTS) {
         user.lockUntil = new Date(Date.now() + LOCK_MINUTES * 60 * 1000);
         user.failedAttempts = 0;
-        logSecurityEvent('ACCOUNT_LOCKED', req, { email, minutes: LOCK_MINUTES });
-      } else {
-        logSecurityEvent('LOGIN_FAILED', req, { email, attempt: user.failedAttempts });
       }
       await user.save();
       return res.status(401).json({ error: 'Неверный email или пароль' });

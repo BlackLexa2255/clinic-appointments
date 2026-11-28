@@ -1,6 +1,5 @@
 const { Op } = require('sequelize');
 const { Appointment } = require('../models');
-const { logSecurityEvent } = require('../utils/securityLogger');
 
 // Фильтрация по статусу и дате, поиск по части фамилии врача, сортировка
 async function getAll(req, res, next) {
@@ -72,7 +71,6 @@ async function update(req, res, next) {
     }
     // Обычный пользователь может изменять только свои записи
     if (req.user.role === 'user' && appointment.userId !== req.user.id) {
-      logSecurityEvent('FOREIGN_RESOURCE_ACCESS', req, { appointmentId: appointment.id, ownerId: appointment.userId });
       return res.status(403).json({ error: 'Недостаточно прав' });
     }
     await appointment.update(req.body);

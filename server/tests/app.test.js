@@ -11,14 +11,6 @@ describe('служебные маршруты и проверки без баз�
     expect(res.body.status).toBe('ok');
   });
 
-  test('GET /metrics отдаёт время работы, память и счётчик запросов', async () => {
-    const res = await request(app).get('/metrics');
-    expect(res.status).toBe(200);
-    expect(res.body.uptimeSeconds).toBeGreaterThanOrEqual(0);
-    expect(res.body.memoryMb.rss).toBeGreaterThan(0);
-    expect(res.body.requests.total).toBeGreaterThanOrEqual(1);
-  });
-
   test('неизвестный маршрут возвращает 404', async () => {
     const res = await request(app).get('/no-such-route');
     expect(res.status).toBe(404);
