@@ -74,7 +74,7 @@ export default function AppointmentForm() {
 
   return (
     <form className="page form" onSubmit={handleSubmit}>
-      <h1>{id ? `Изменение записи ${appointment.data.ticketCode}` : 'Запись на приём'}</h1>
+      <h1>{id ? <>Изменение записи <span className="nowrap">{appointment.data.ticketCode}</span></> : 'Запись на приём'}</h1>
       {id ? (
         <p className="muted">Пациент: {appointment.data.patient.fullName}</p>
       ) : (

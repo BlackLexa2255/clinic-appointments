@@ -158,6 +158,7 @@ input,
 select,
 textarea {
   width: 100%;
+  min-width: 0; /* длинный вариант в списке не растягивает страницу */
   min-height: 40px;
   padding: 8px 10px;
   border: 1px solid var(--border);
@@ -362,7 +363,7 @@ table {
 
 th,
 td {
-  padding: 10px 12px;
+  padding: 10px 8px;
   border-bottom: 1px solid var(--border);
   text-align: left;
   vertical-align: top;
@@ -449,4 +450,120 @@ td:nth-child(-n + 3) {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 14px;
+}
+
+.card h2 a {
+  text-decoration: none;
+}
+
+h1 {
+  line-height: 1.25;
+}
+
+/* Планшет: таблица записей становится карточками, если не помещается */
+@media (max-width: 1023px) {
+  thead {
+    display: none;
+  }
+
+  table,
+  tbody,
+  tr,
+  td {
+    display: block;
+  }
+
+  table {
+    background: none;
+  }
+
+  tr {
+    margin-bottom: 12px;
+    padding: 8px 16px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+  }
+
+  /* Подпись столбца берётся из атрибута data-label */
+  td {
+    display: grid;
+    grid-template-columns: 110px 1fr;
+    gap: 8px;
+    padding: 4px 0;
+    border: 0;
+    white-space: normal;
+  }
+
+  td::before {
+    content: attr(data-label);
+    color: var(--muted);
+  }
+
+  td small {
+    grid-column: 2;
+  }
+
+  td .badge {
+    justify-self: start;
+  }
+
+  td:not([data-label]) {
+    display: block;
+    padding-top: 8px;
+  }
+}
+
+/* Телефон (проверка на 375 px) */
+@media (max-width: 600px) {
+  body {
+    font-size: 15px;
+  }
+
+  h1 {
+    font-size: 22px;
+  }
+
+  .header-inner {
+    gap: 4px 12px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+
+  .menu a {
+    padding: 6px 10px;
+  }
+
+  .user {
+    justify-content: space-between;
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .hero {
+    padding: 20px 16px;
+  }
+
+  .details {
+    grid-template-columns: 110px 1fr;
+  }
+
+  .filters > * {
+    max-width: none;
+  }
+
+  /* Кнопки форм и действий – на всю ширину */
+  .form button[type='submit'],
+  .row-actions > *,
+  .card .actions > *,
+  .record > .button,
+  .record > button {
+    flex: 1;
+    justify-self: stretch;
+    width: 100%;
+  }
+}
+
+.nowrap {
+  white-space: nowrap;
 }
