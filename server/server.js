@@ -1,36 +1,36 @@
+// Даты и время приёма считаются по Минску; Render по умолчанию работает в UTC
+process.env.TZ ||= 'Europe/Minsk';
 require('dotenv').config({ quiet: true });
 
 const app = require('./app');
 const { sequelize } = require('./models');
 
 const PORT = process.env.PORT || 3000;
+const TEN_MINUTES = 10 * 60 * 1000;
 
 async function start() {
   await sequelize.authenticate();
+  // Таблицы, которых ещё нет, создаются по моделям
   await sequelize.sync();
   app.listen(PORT, () => {
     console.log(`Сервер запущен на порту ${PORT}`);
-    setInterval(heartbeat, 60 * 1000);
+    if (process.env.RENDER_EXTERNAL_URL) setInterval(heartbeat, TEN_MINUTES);
   });
 }
 
-// Раз в минуту сервер запрашивает свой /health по внешнему адресу и, если тот отвечает,
-// отправляет сигнал в Healthchecks.io. Когда сигналы перестают приходить, Healthchecks.io
-// присылает уведомление о падении в Telegram. Внешний запрос заодно не даёт Render
-// усыпить бесплатный сервис после 15 минут без входящих запросов
+// Раз в 10 минут сервер запрашивает свой /health по внешнему адресу. Это не даёт Render
+// усыпить бесплатный сервис (засыпает через 15 минут без запросов), а при успехе
+// уходит сигнал в Healthchecks.io: если сигналы пропадут, придёт уведомление в Telegram
 async function heartbeat() {
-  const selfUrl = process.env.RENDER_EXTERNAL_URL;
-  const pingUrl = process.env.HEALTHCHECKS_PING_URL;
-  if (!selfUrl || !pingUrl) return;
   try {
-    const res = await fetch(`${selfUrl}/health`);
-    if (res.ok) await fetch(pingUrl);
+    const res = await fetch(`${process.env.RENDER_EXTERNAL_URL}/health`);
+    if (res.ok && process.env.HEALTHCHECKS_PING_URL) await fetch(process.env.HEALTHCHECKS_PING_URL);
   } catch (err) {
-    console.warn('Не удалось отправить сигнал в Healthchecks.io:', err.message);
+    console.warn('Проверка /health не удалась:', err.message);
   }
 }
 
-start().catch(err => {
+start().catch((err) => {
   console.error('Не удалось запустить сервер:', err.message);
   process.exit(1);
 });

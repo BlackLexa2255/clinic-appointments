@@ -1,99 +1,120 @@
-const { Op } = require('sequelize');
-const { Appointment } = require('../models');
+const { User, Specialty, Doctor, Appointment, MedicalRecord } = require('../models');
+const { isPast, checkSlot } = require('../utils/slots');
 
-// Фильтрация по статусу и дате, поиск по части фамилии врача, сортировка
-async function getAll(req, res, next) {
-  try {
-    const where = {};
-    if (req.query.status) {
-      where.status = req.query.status;
-    }
-    if (req.query.date) {
-      where.date = req.query.date;
-    }
-    if (req.query.doctor) {
-      where.doctorName = { [Op.iLike]: `%${req.query.doctor}%` };
-    }
-    const order = req.query.sort ? [[req.query.sort, 'ASC']] : [['id', 'ASC']];
-    res.json(await Appointment.findAll({ where, order }));
-  } catch (err) {
-    next(err);
-  }
+// Запись на приём отдаётся с пациентом, врачом и отметкой о записи медкарты
+const include = [
+  { model: User, as: 'patient', attributes: ['id', 'fullName', 'birthDate', 'phone'] },
+  {
+    model: Doctor,
+    as: 'doctor',
+    attributes: ['id', 'cabinet'],
+    include: [
+      { model: Specialty, as: 'specialty', attributes: ['name'] },
+      { model: User, as: 'user', attributes: ['fullName'] }
+    ]
+  },
+  { model: MedicalRecord, as: 'record', attributes: ['id'] }
+];
+
+// Пациент видит свои записи, врач – записи к себе, администратор – все
+function ownFilter(user) {
+  if (user.role === 'patient') return { patientId: user.id };
+  if (user.role === 'doctor') return { doctorId: user.doctor.id };
+  return {};
 }
 
-// Подсчёт записей по статусам
-async function getStats(req, res, next) {
-  try {
-    const rows = await Appointment.findAll({
-      attributes: ['status', [Appointment.sequelize.fn('COUNT', '*'), 'count']],
-      group: ['status']
-    });
-    const byStatus = {};
-    rows.forEach(row => {
-      byStatus[row.status] = Number(row.get('count'));
-    });
-    res.json({ total: await Appointment.count(), byStatus });
-  } catch (err) {
-    next(err);
-  }
+function isOwner(user, appointment) {
+  if (user.role === 'patient') return appointment.patientId === user.id;
+  if (user.role === 'doctor') return appointment.doctorId === user.doctor.id;
+  return true;
 }
 
-async function getById(req, res, next) {
-  try {
-    const appointment = await Appointment.findByPk(req.params.id);
-    if (!appointment) {
-      return res.status(404).json({ error: 'Запись на приём не найдена' });
-    }
-    res.json(appointment);
-  } catch (err) {
-    next(err);
-  }
+// Фильтры по дате и статусу; по врачу – только у администратора
+async function list(req, res) {
+  const { date, status, doctorId } = req.query;
+  const where = ownFilter(req.user);
+  if (date) where.date = date;
+  if (status) where.status = status;
+  if (doctorId && req.user.role === 'admin') where.doctorId = doctorId;
+  res.json(await Appointment.findAll({ where, include, order: [['date', 'DESC'], ['time', 'ASC']] }));
 }
 
-async function create(req, res, next) {
-  try {
-    const appointment = await Appointment.create({ ...req.body, userId: req.user.id });
-    res.status(201).json(appointment);
-  } catch (err) {
-    // Нарушение уникальности номера талона – это ошибка клиента, а не сервера
-    if (err.name === 'SequelizeUniqueConstraintError') {
-      return res.status(409).json({ error: 'Запись с таким номером талона уже существует' });
-    }
-    next(err);
+async function getOne(req, res) {
+  const appointment = await Appointment.findByPk(req.params.id, { include });
+  if (!appointment) {
+    return res.status(404).json({ error: 'Запись на приём не найдена' });
   }
+  if (!isOwner(req.user, appointment)) {
+    return res.status(403).json({ error: 'Это чужая запись' });
+  }
+  res.json(appointment);
 }
 
-async function update(req, res, next) {
-  try {
-    const appointment = await Appointment.findByPk(req.params.id);
-    if (!appointment) {
-      return res.status(404).json({ error: 'Запись на приём не найдена' });
-    }
-    // Обычный пользователь может изменять только свои записи
-    if (req.user.role === 'user' && appointment.userId !== req.user.id) {
-      return res.status(403).json({ error: 'Недостаточно прав' });
-    }
-    await appointment.update(req.body);
-    res.json(appointment);
-  } catch (err) {
-    if (err.name === 'SequelizeUniqueConstraintError') {
-      return res.status(409).json({ error: 'Запись с таким номером талона уже существует' });
-    }
-    next(err);
+// Пациент записывается на свободное время; номер талона получается из id автоматически
+async function create(req, res) {
+  const { doctorId, date, time, complaint } = req.body;
+  const doctor = await Doctor.findByPk(doctorId);
+  if (!doctor) {
+    return res.status(404).json({ error: 'Врач не найден' });
   }
+  const problem = await checkSlot(doctor, date, time);
+  if (problem) {
+    return res.status(problem.status).json({ error: problem.error });
+  }
+  const appointment = await Appointment.create({ doctorId, date, time, complaint, patientId: req.user.id });
+  res.status(201).json(await Appointment.findByPk(appointment.id, { include }));
 }
 
-async function remove(req, res, next) {
-  try {
-    const appointment = await Appointment.findByPk(req.params.id);
-    if (!appointment) {
-      return res.status(404).json({ error: 'Запись на приём не найдена' });
-    }
-    await appointment.destroy();
-    res.status(204).send();
-  } catch (err) {
-    next(err);
+// Пациент может только отменить свою будущую запись, администратор – изменить любую
+async function update(req, res) {
+  const appointment = await Appointment.findByPk(req.params.id, { include });
+  if (!appointment) {
+    return res.status(404).json({ error: 'Запись на приём не найдена' });
   }
+
+  if (req.user.role === 'patient') {
+    if (!isOwner(req.user, appointment)) {
+      return res.status(403).json({ error: 'Это чужая запись' });
+    }
+    if (req.body.status !== 'cancelled' || Object.keys(req.body).length !== 1) {
+      return res.status(403).json({ error: 'Пациент может только отменить запись' });
+    }
+    if (appointment.status !== 'scheduled') {
+      return res.status(409).json({ error: 'Отменить можно только запланированную запись' });
+    }
+    if (isPast(appointment.date, appointment.time)) {
+      return res.status(400).json({ error: 'Прошедший приём отменить нельзя' });
+    }
+  } else {
+    // Новое время проверяется, только если администратор меняет врача, дату или время
+    const { doctorId = appointment.doctorId, date = appointment.date, time = appointment.time } = req.body;
+    if (doctorId !== appointment.doctorId || date !== appointment.date || time !== appointment.time) {
+      const doctor = await Doctor.findByPk(doctorId);
+      if (!doctor) {
+        return res.status(404).json({ error: 'Врач не найден' });
+      }
+      const problem = await checkSlot(doctor, date, time);
+      if (problem) {
+        return res.status(problem.status).json({ error: problem.error });
+      }
+    }
+  }
+
+  await appointment.update(req.body);
+  res.json(await appointment.reload());
 }
 
-module.exports = { getAll, getStats, getById, create, update, remove };
+// Запись, по которой уже есть запись медкарты, удалить нельзя – медицинские данные не теряются
+async function remove(req, res) {
+  const appointment = await Appointment.findByPk(req.params.id, { include: { model: MedicalRecord, as: 'record' } });
+  if (!appointment) {
+    return res.status(404).json({ error: 'Запись на приём не найдена' });
+  }
+  if (appointment.record) {
+    return res.status(409).json({ error: 'Нельзя удалить: по этому приёму есть запись медкарты' });
+  }
+  await appointment.destroy();
+  res.status(204).end();
+}
+
+module.exports = { list, getOne, create, update, remove };
