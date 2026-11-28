@@ -42,8 +42,8 @@ docker-compose up --build
 ```
 
 Поднимаются три контейнера: база PostgreSQL, сервер (при первом запуске заполняет пустую базу тестовыми данными)
-и сайт на Nginx. Сайт – http://localhost:8080, сервер – http://localhost:3000. Остановить – `docker-compose down`,
-удалить и данные базы – `docker-compose down -v`.
+и сайт на Nginx. Сайт – http://localhost:8080, сервер – http://localhost:3000, база – localhost:5433 (пользователь
+и пароль clinic, база clinic_kp). Остановить – `docker-compose down`, удалить и данные базы – `docker-compose down -v`.
 
 ## Запуск для разработки
 

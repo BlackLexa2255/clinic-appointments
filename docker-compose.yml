@@ -6,6 +6,9 @@ services:
       POSTGRES_USER: clinic
       POSTGRES_PASSWORD: clinic
       POSTGRES_DB: clinic_kp
+    # Порт для просмотра базы с компьютера (VS Code, psql); 5433 – чтобы не мешать локальному PostgreSQL
+    ports:
+      - "5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql
     healthcheck:
