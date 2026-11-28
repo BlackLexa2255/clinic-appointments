@@ -1,0 +1,83 @@
+name: CI/CD
+
+# При каждом push в main: проверка кода и тесты, затем деплой сервера на Render и сайта на GitHub Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: Линтинг и тесты
+    runs-on: ubuntu-latest
+    # Для автотестов поднимается отдельная база PostgreSQL
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: clinic_kp_test
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    env:
+      TZ: Europe/Minsk
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/clinic_kp_test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Сервер – ESLint и тесты Jest
+        working-directory: server
+        run: |
+          npm ci
+          npm run lint
+          npm test
+      - name: Клиент – ESLint
+        working-directory: client
+        run: |
+          npm ci
+          npm run lint
+
+  deploy-backend:
+    name: Деплой сервера на Render
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Запуск деплоя через Render API
+        run: |
+          curl -fsS -X POST "https://api.render.com/v1/services/${{ secrets.RENDER_SERVICE_ID }}/deploys" \
+            -H "Authorization: Bearer ${{ secrets.RENDER_API_KEY }}" \
+            -H "Content-Type: application/json" -d '{"commitId":"${{ github.sha }}"}'
+
+  deploy-frontend:
+    name: Деплой сайта на GitHub Pages
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Сборка клиента
+        working-directory: client
+        env:
+          VITE_BASE: /clinic-appointments/
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
+        # Pages не знает маршрутов React Router: на неизвестный путь он отдаёт 404.html – это копия index.html
+        run: |
+          npm ci
+          npm run build
+          cp dist/index.html dist/404.html
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: client/dist
+      - id: deployment
+        uses: actions/deploy-pages@v5
