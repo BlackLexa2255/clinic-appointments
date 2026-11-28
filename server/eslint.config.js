@@ -2,7 +2,7 @@ const js = require('@eslint/js');
 const globals = require('globals');
 
 module.exports = [
-  { ignores: ['client/**', 'node_modules/**', 'logs/**'] },
+  { ignores: ['node_modules/**'] },
   js.configs.recommended,
   {
     languageOptions: {
