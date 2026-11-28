@@ -1,32 +1,27 @@
-import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { STATUS, errorText, getStats } from '../api'
+import { useAuth } from '../context/AuthContext'
 
 export default function Home() {
-  const [stats, setStats] = useState(null)
-  const [error, setError] = useState('')
-
-  useEffect(() => {
-    getStats().then(setStats).catch(err => setError(errorText(err)))
-  }, [])
+  const { user } = useAuth()
 
   return (
-    <>
-      <p>
-        Сервис записи на приём к врачу: список талонов с поиском по врачу, карточка записи,
-        создание и изменение записей после входа.
-      </p>
-      {error && <p className="error">{error}</p>}
-      {!stats && !error && <p className="loading">Загрузка статистики...</p>}
-      {stats && (
-        <div className="cards">
-          <div className="card">Всего записей<b>{stats.total}</b></div>
-          {Object.entries(STATUS).map(([key, title]) => (
-            <div className="card" key={key}>{title}<b>{stats.byStatus[key] || 0}</b></div>
-          ))}
+    <section className="page">
+      <div className="hero">
+        <h1>Запись на приём к врачу</h1>
+        <p>
+          Выберите врача и свободное время, получите номер талона и приходите к назначенному часу.
+          После приёма заключение врача сохраняется в вашей электронной медицинской карте.
+        </p>
+        <div className="actions">
+          <Link to="/doctors" className="button">Выбрать врача</Link>
+          <Link to={user ? '/appointments/new' : '/register'} className="button secondary">Записаться</Link>
         </div>
-      )}
-      <p><Link to="/appointments">Перейти к списку записей</Link></p>
-    </>
+      </div>
+      <ol className="steps">
+        <li><b>Выберите врача</b>Поиск по фамилии и фильтр по специальности.</li>
+        <li><b>Выберите время</b>Свободные интервалы по 30 минут в часы приёма врача.</li>
+        <li><b>Получите талон</b>Запись видна в разделе «Мои записи», её можно отменить.</li>
+      </ol>
+    </section>
   )
 }
