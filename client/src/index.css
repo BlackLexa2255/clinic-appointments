@@ -244,3 +244,108 @@ textarea {
 .narrow {
   max-width: 560px;
 }
+
+.muted {
+  color: var(--muted);
+}
+
+/* Заголовок страницы с кнопкой справа */
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.page-head h1 {
+  margin: 0;
+}
+
+/* Фильтры над списками */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.filters > * {
+  flex: 1 1 200px;
+  width: auto;
+}
+
+/* Карточки врачей: столько колонок, сколько помещается по 260 px */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+}
+
+.card h2 {
+  margin: 0 0 4px;
+  font-size: 18px;
+}
+
+.card p {
+  margin: 0 0 4px;
+}
+
+.card .actions {
+  margin-top: 12px;
+}
+
+/* Данные врача, приёма */
+.details {
+  display: grid;
+  grid-template-columns: 160px 1fr;
+  gap: 8px 16px;
+  margin: 0 0 16px;
+  padding: 16px;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.details dt {
+  color: var(--muted);
+}
+
+.details dd {
+  margin: 0;
+}
+
+/* Выбор времени приёма */
+.slot-picker label {
+  display: grid;
+  gap: 4px;
+  max-width: 260px;
+  font-weight: 500;
+}
+
+.slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.slot {
+  background: var(--surface);
+  color: var(--primary);
+}
+
+.slot:hover {
+  background: var(--bg);
+}
+
+.slot:disabled {
+  border-color: var(--border);
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.slot.selected {
+  background: var(--primary);
+  color: #fff;
+}
