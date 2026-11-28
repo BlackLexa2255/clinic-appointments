@@ -1,89 +1,115 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
-import { STATUS, createAppointment, currentUser, errorText, getAppointment, updateAppointment } from '../api'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import api, { errorText } from '../api'
+import DoctorSelect from '../components/DoctorSelect'
+import Notice from '../components/Notice'
+import SlotPicker from '../components/SlotPicker'
+import { useFetch } from '../hooks/useFetch'
+import { STATUS, formatDate, nextWorkday } from '../utils'
 
-const EMPTY = { ticketCode: '', patientName: '', doctorName: '', date: '', time: '', status: 'scheduled', diagnosis: '' }
-const DRAFT_KEY = 'appointmentDraft'
-
-const FIELDS = [
-  ['ticketCode', 'Номер талона', 'text', 'T-2026-0011'],
-  ['patientName', 'Пациент (ФИО)', 'text', 'Иванов Иван Иванович'],
-  ['doctorName', 'Врач (ФИО)', 'text', 'Петров Пётр Петрович'],
-  ['date', 'Дата', 'date'],
-  ['time', 'Время', 'time'],
-  ['diagnosis', 'Диагноз', 'text', 'необязательно'],
-]
-
-// Из ответа сервера берутся только поля формы
-const toForm = a => Object.fromEntries(Object.keys(EMPTY).map(key => [key, a[key] ?? '']))
-
+// Без id – запись пациента на приём (врача, дату и время можно передать в адресе из карточки врача),
+// с id – изменение записи администратором
 export default function AppointmentForm() {
   const { id } = useParams()
-  const isEdit = Boolean(id)
+  const [searchParams] = useSearchParams()
   const navigate = useNavigate()
-  // Ленивая инициализация: черновик читается из localStorage один раз, при первом рендере
-  const [form, setForm] = useState(() => (!isEdit && JSON.parse(localStorage.getItem(DRAFT_KEY))) || EMPTY)
-  const [loading, setLoading] = useState(isEdit)
+  const [form, setForm] = useState({
+    specialtyId: '',
+    doctorId: searchParams.get('doctor') || '',
+    date: searchParams.get('date') || nextWorkday(),
+    time: searchParams.get('time') || '',
+    complaint: '',
+    status: 'scheduled',
+  })
+  const [ticket, setTicket] = useState(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const specialties = useFetch('/specialties')
+  const appointment = useFetch(id ? `/appointments/${id}` : null)
 
+  // Когда запись загрузилась, её данные переносятся в форму
   useEffect(() => {
-    if (!isEdit) return
-    getAppointment(id)
-      .then(a => setForm(toForm(a)))
-      .catch(err => setError(errorText(err)))
-      .finally(() => setLoading(false))
-  }, [id, isEdit])
-
-  // Черновик новой записи сохраняется в браузере: после перезагрузки страницы
-  // введённые данные не теряются, и для этого не нужен запрос к серверу
-  useEffect(() => {
-    if (!isEdit) localStorage.setItem(DRAFT_KEY, JSON.stringify(form))
-  }, [form, isEdit])
+    const a = appointment.data
+    if (a) setForm({ specialtyId: '', doctorId: String(a.doctor.id), date: a.date, time: a.time, complaint: a.complaint || '', status: a.status })
+  }, [appointment.data])
 
   async function handleSubmit(e) {
     e.preventDefault()
+    if (!form.time) return setError('Выберите время приёма')
     setSaving(true)
     setError('')
+    const { doctorId, date, time, complaint, status } = form
     try {
-      const saved = isEdit ? await updateAppointment(id, form) : await createAppointment(form)
-      if (!isEdit) localStorage.removeItem(DRAFT_KEY)
-      navigate(`/appointments/${saved.id}`)
+      if (id) {
+        await api.put(`/appointments/${id}`, { doctorId, date, time, complaint, status })
+        navigate('/appointments')
+      } else {
+        const { data } = await api.post('/appointments', { doctorId, date, time, complaint })
+        setTicket(data)
+      }
     } catch (err) {
-      setError(errorText(err))
+      setError(errorText(err)) // например, 409 – время уже занято другим пациентом
       setSaving(false)
     }
   }
 
-  if (!currentUser()) {
-    return <p>Создавать и изменять записи можно после <Link to="/login">входа</Link>.</p>
+  // После записи пациент видит талон
+  if (ticket) {
+    return (
+      <section className="page narrow">
+        <h1>Вы записаны на приём</h1>
+        <div className="ticket">
+          <p className="ticket-code">Талон {ticket.ticketCode}</p>
+          <dl className="details">
+            <dt>Врач</dt><dd>{ticket.doctor.user.fullName}, {ticket.doctor.specialty.name}</dd>
+            <dt>Кабинет</dt><dd>{ticket.doctor.cabinet}</dd>
+            <dt>Дата и время</dt><dd>{formatDate(ticket.date)}, {ticket.time}</dd>
+          </dl>
+        </div>
+        <Link to="/appointments" className="button">Мои записи</Link>
+      </section>
+    )
   }
-  if (loading) return <p className="loading">Загрузка записи...</p>
+  if (id && !appointment.data) return <Notice loading={appointment.loading} error={appointment.error} />
 
   return (
-    <form className="form" onSubmit={handleSubmit}>
-      <h2>{isEdit ? `Изменение записи ${form.ticketCode}` : 'Новая запись'}</h2>
-      {FIELDS.map(([name, label, type, placeholder]) => (
-        <label key={name}>
-          {label}
-          <input
-            type={type}
-            value={form[name]}
-            placeholder={placeholder}
-            required={name !== 'diagnosis'}
-            onChange={e => setForm({ ...form, [name]: e.target.value })}
-          />
+    <form className="page form" onSubmit={handleSubmit}>
+      <h1>{id ? `Изменение записи ${appointment.data.ticketCode}` : 'Запись на приём'}</h1>
+      {id ? (
+        <p className="muted">Пациент: {appointment.data.patient.fullName}</p>
+      ) : (
+        <label>
+          Специальность
+          <select value={form.specialtyId} onChange={e => setForm({ ...form, specialtyId: e.target.value, doctorId: '', time: '' })}>
+            <option value="">Все специальности</option>
+            {specialties.data?.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
         </label>
-      ))}
+      )}
       <label>
-        Статус
-        <select value={form.status} onChange={e => setForm({ ...form, status: e.target.value })}>
-          {Object.entries(STATUS).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
-        </select>
+        Врач
+        <DoctorSelect value={form.doctorId} specialtyId={form.specialtyId} emptyLabel="Выберите врача" required
+          onChange={doctorId => setForm({ ...form, doctorId, time: '' })} />
       </label>
-      {error && <p className="error">{error}</p>}
-      <button type="submit" disabled={saving}>{saving ? 'Сохранение...' : 'Сохранить'}</button>
-      {!isEdit && <button type="button" className="secondary" onClick={() => setForm(EMPTY)}>Очистить</button>}
+      {form.doctorId && (
+        <SlotPicker doctorId={form.doctorId} date={form.date} time={form.time}
+          onChange={(date, time) => setForm({ ...form, date, time })} />
+      )}
+      {form.time && <p>Выбрано: <b>{formatDate(form.date)}, {form.time}</b></p>}
+      {id && (
+        <label>
+          Статус
+          <select value={form.status} onChange={e => setForm({ ...form, status: e.target.value })}>
+            {Object.entries(STATUS).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
+          </select>
+        </label>
+      )}
+      <label>
+        Жалоба (необязательно)
+        <textarea value={form.complaint} maxLength={500} onChange={e => setForm({ ...form, complaint: e.target.value })} />
+      </label>
+      {error && <p className="notice error" role="alert">{error}</p>}
+      <button type="submit" disabled={saving}>{saving ? 'Сохранение…' : id ? 'Сохранить' : 'Записаться'}</button>
     </form>
   )
 }

@@ -3,7 +3,8 @@ import { today } from '../utils'
 import Notice from './Notice'
 
 // Выбор даты и свободного 30-минутного интервала у врача.
-// onChange(date, time) вызывается при смене даты (время сбрасывается) и при выборе интервала
+// onChange(date, time) вызывается при смене даты (время сбрасывается) и при выборе интервала.
+// Выбранное время (time) доступно, даже если оно занято этой же записью – при её изменении
 export default function SlotPicker({ doctorId, date, time, onChange, readOnly }) {
   const { data: slots, loading, error } = useFetch(`/doctors/${doctorId}/slots`, { date })
 
@@ -21,7 +22,7 @@ export default function SlotPicker({ doctorId, date, time, onChange, readOnly })
               type="button"
               key={s.time}
               className={s.time === time ? 'slot selected' : 'slot'}
-              disabled={!s.free || readOnly}
+              disabled={readOnly || (!s.free && s.time !== time)}
               title={s.free ? 'Свободно' : 'Занято'}
               onClick={() => onChange(date, s.time)}
             >
