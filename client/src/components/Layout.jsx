@@ -1,5 +1,5 @@
 import { Suspense } from 'react'
-import { Link, NavLink, Outlet, useNavigate } from 'react-router'
+import { Link, NavLink, Outlet } from 'react-router'
 import { useAuth } from '../context/AuthContext'
 import { ROLES } from '../utils'
 import Notice from './Notice'
@@ -14,12 +14,6 @@ const MENU = {
 
 export default function Layout() {
   const { user, logout } = useAuth()
-  const navigate = useNavigate()
-
-  function handleLogout() {
-    logout()
-    navigate('/')
-  }
 
   return (
     <>
@@ -32,7 +26,7 @@ export default function Layout() {
           {user && (
             <div className="user">
               <span>{user.fullName}<small>{ROLES[user.role]}</small></span>
-              <button className="secondary" onClick={handleLogout}>Выйти</button>
+              <button className="secondary" onClick={logout}>Выйти</button>
             </div>
           )}
         </div>

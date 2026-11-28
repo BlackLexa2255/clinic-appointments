@@ -26,9 +26,10 @@ export function AuthProvider({ children }) {
   const login = (email, password) => api.post('/auth/login', { email, password }).then(res => saveSession(res.data))
   const register = form => api.post('/auth/register', form).then(res => saveSession(res.data))
 
+  // Выход: токен удаляется, страница загружается заново с главной – всё состояние приложения сбрасывается
   function logout() {
     localStorage.removeItem('token')
-    setUser(null)
+    window.location.assign(import.meta.env.BASE_URL)
   }
 
   if (!ready) return <p className="notice">Загрузка…</p>
