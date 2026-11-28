@@ -3,7 +3,6 @@ const helmet = require('helmet');
 const cors = require('cors');
 
 const authRoutes = require('./routes/auth.routes');
-const userRoutes = require('./routes/users.routes');
 const appointmentRoutes = require('./routes/appointments.routes');
 const { globalLimiter } = require('./middleware/rateLimiters');
 const { notFound, errorHandler } = require('./middleware/errorHandler');
@@ -34,12 +33,11 @@ app.use(globalLimiter);
 app.get('/', (req, res) => {
   res.json({
     service: 'Сервис записи на приём к врачу',
-    endpoints: ['/auth/register', '/auth/login', '/auth/me', '/api/appointments', '/api/users', '/health']
+    endpoints: ['/auth/register', '/auth/login', '/auth/me', '/api/appointments', '/health']
   });
 });
 
 app.use('/auth', authRoutes);
-app.use('/api/users', userRoutes);
 app.use('/api/appointments', appointmentRoutes);
 
 app.use(notFound);
