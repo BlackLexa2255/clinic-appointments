@@ -1,41 +1,39 @@
-const { DataTypes } = require('sequelize');
+const { DataTypes, Op } = require('sequelize');
 const sequelize = require('../config/database');
 
+// Запись пациента на приём к врачу на конкретные дату и время
 const Appointment = sequelize.define('Appointment', {
-  // Номер талона уникален: две записи с одним номером в базу не попадут
-  ticketCode: {
-    type: DataTypes.STRING,
-    allowNull: false,
-    unique: true,
-    validate: { is: /^T-\d{4}-\d{4}$/ }
-  },
-  patientName: {
-    type: DataTypes.STRING,
-    allowNull: false
-  },
-  doctorName: {
-    type: DataTypes.STRING,
-    allowNull: false
-  },
   date: {
     type: DataTypes.DATEONLY,
     allowNull: false
   },
   time: {
-    type: DataTypes.STRING,
-    allowNull: false
+    type: DataTypes.TIME,
+    allowNull: false,
+    get() { return this.getDataValue('time')?.slice(0, 5); }
   },
   status: {
     type: DataTypes.ENUM('scheduled', 'completed', 'cancelled'),
     allowNull: false,
     defaultValue: 'scheduled'
   },
-  diagnosis: {
-    type: DataTypes.STRING,
-    allowNull: true
+  // Жалоба со слов пациента при записи
+  complaint: DataTypes.STRING(500),
+  // Номер талона в базе не хранится: он получается из года приёма и id – «T-2026-0017»
+  ticketCode: {
+    type: DataTypes.VIRTUAL,
+    get() { return `T-${String(this.date).slice(0, 4)}-${String(this.id).padStart(4, '0')}`; }
   }
 }, {
-  tableName: 'appointments'
+  tableName: 'appointments',
+  // Одно время у врача может занимать только одна неотменённая запись,
+  // даже если два пациента отправили запрос одновременно
+  indexes: [{
+    name: 'appointments_slot_unique',
+    unique: true,
+    fields: ['doctor_id', 'date', 'time'],
+    where: { status: { [Op.ne]: 'cancelled' } }
+  }]
 });
 
 module.exports = Appointment;
